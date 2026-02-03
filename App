@@ -1,0 +1,360 @@
+import React, { useState, useEffect } from 'react';
+import { Plus, Trash2, TrendingUp, TrendingDown, Wallet, PieChart, RotateCcw, AlertCircle } from 'lucide-react';
+
+const BudgetApp = () => {
+  // État initial chargé depuis le localStorage si disponible
+  const [transactions, setTransactions] = useState(() => {
+    const saved = localStorage.getItem('budget_transactions');
+    return saved ? JSON.parse(saved) : [
+      { id: 1, text: "Salaire", amount: 2500, type: "income", category: "Salaire", date: "2023-10-01" },
+      { id: 2, text: "Loyer", amount: 800, type: "expense", category: "Logement", date: "2023-10-02" },
+      { id: 3, text: "Courses", amount: 150, type: "expense", category: "Alimentation", date: "2023-10-05" },
+    ];
+  });
+
+  const [text, setText] = useState('');
+  const [amount, setAmount] = useState('');
+  const [type, setType] = useState('expense');
+  const [category, setCategory] = useState('Autre');
+  const [error, setError] = useState('');
+
+  // Sauvegarde automatique dans le localStorage à chaque changement
+  useEffect(() => {
+    localStorage.setItem('budget_transactions', JSON.stringify(transactions));
+  }, [transactions]);
+
+  // Catégories disponibles
+  const categories = {
+    income: ["Salaire", "Freelance", "Cadeau", "Investissement", "Remboursement", "Autre"],
+    expense: ["Logement", "Alimentation", "Transport", "Loisirs", "Santé", "Abonnements", "Shopping", "Éducation", "Dettes", "Autre"]
+  };
+
+  // Calculs financiers
+  const amounts = transactions.map(transaction => transaction.type === 'income' ? transaction.amount : -transaction.amount);
+  const totalBalance = amounts.reduce((acc, item) => acc + item, 0).toFixed(2);
+  
+  const income = transactions
+    .filter(item => item.type === 'income')
+    .reduce((acc, item) => acc + item.amount, 0)
+    .toFixed(2);
+
+  const expense = (transactions
+    .filter(item => item.type === 'expense')
+    .reduce((acc, item) => acc + item.amount, 0) * -1)
+    .toFixed(2);
+
+  // Calculs pour les barres de catégories (Dépenses uniquement)
+  const expenseCategories = transactions
+    .filter(t => t.type === 'expense')
+    .reduce((acc, t) => {
+      acc[t.category] = (acc[t.category] || 0) + t.amount;
+      return acc;
+    }, {});
+  
+  const totalExpenses = Math.abs(parseFloat(expense));
+  const sortedCategories = Object.entries(expenseCategories)
+    .sort(([,a], [,b]) => b - a)
+    .slice(0, 5); // Top 5 catégories
+
+  // Ajouter une transaction
+  const addTransaction = (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!text || !amount) {
+      setError('Veuillez remplir tous les champs.');
+      return;
+    }
+    if (parseFloat(amount) <= 0) {
+      setError('Le montant doit être supérieur à 0.');
+      return;
+    }
+
+    const newTransaction = {
+      id: Date.now(), // ID unique basé sur le temps
+      text,
+      amount: parseFloat(amount),
+      type,
+      category,
+      date: new Date().toISOString()
+    };
+
+    setTransactions([newTransaction, ...transactions]);
+    setText('');
+    setAmount('');
+  };
+
+  // Supprimer une transaction
+  const deleteTransaction = (id) => {
+    setTransactions(transactions.filter(transaction => transaction.id !== id));
+  };
+
+  // Réinitialiser toutes les données
+  const resetData = () => {
+    if (window.confirm("Êtes-vous sûr de vouloir effacer toutes les données et recommencer à zéro ?")) {
+      setTransactions([]);
+      localStorage.removeItem('budget_transactions');
+    }
+  };
+
+  const formatCurrency = (num) => {
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(num);
+  };
+
+  // Trier les transactions par date (plus récent en premier)
+  const sortedTransactions = [...transactions].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white pb-12">
+      
+      {/* Header */}
+      <div className="bg-slate-800 border-b border-slate-700 shadow-lg mb-8 sticky top-0 z-10 backdrop-blur-md bg-opacity-90">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="bg-indigo-500 p-2 rounded-lg shadow-indigo-500/20 shadow-lg">
+              <Wallet className="w-6 h-6 text-white" />
+            </div>
+            <h1 className="text-xl font-bold tracking-tight hidden sm:block">Mon Budget</h1>
+          </div>
+          
+          <div className="flex items-center gap-4">
+            <div className="text-sm text-slate-400 hidden sm:block">
+              {new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+            </div>
+            <button 
+              onClick={resetData}
+              className="flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-rose-400 transition-colors bg-slate-700/50 hover:bg-slate-700 px-3 py-2 rounded-lg"
+              title="Effacer tout et recommencer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span className="hidden sm:inline">Réinitialiser</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-5xl mx-auto px-4 grid gap-8 lg:grid-cols-3">
+        
+        {/* Colonne Gauche : Résumé et Formulaire */}
+        <div className="lg:col-span-1 space-y-6">
+          
+          {/* Carte Solde Total */}
+          <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-2xl p-6 shadow-xl text-white relative overflow-hidden transform transition-transform hover:scale-[1.02] duration-300">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-white opacity-5 rounded-full -mr-10 -mt-10"></div>
+            <h3 className="text-indigo-100 font-medium mb-1 flex items-center gap-2">
+              Solde Actuel
+            </h3>
+            <div className="text-4xl font-bold tracking-tight mb-4 truncate">
+              {formatCurrency(totalBalance)}
+            </div>
+            <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/20">
+              <div>
+                <div className="text-xs text-indigo-200 mb-1 flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3" /> Revenus
+                </div>
+                <div className="font-semibold text-emerald-300 truncate">+{formatCurrency(income)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-indigo-200 mb-1 flex items-center gap-1">
+                  <TrendingDown className="w-3 h-3" /> Dépenses
+                </div>
+                <div className="font-semibold text-rose-300 truncate">-{formatCurrency(Math.abs(expense))}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Formulaire d'ajout */}
+          <div className="bg-slate-800 rounded-2xl p-6 border border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <Plus className="w-5 h-5 text-indigo-400" />
+              Nouvelle Transaction
+            </h3>
+            <form onSubmit={addTransaction} className="space-y-4">
+              
+              {/* Message d'erreur */}
+              {error && (
+                <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs p-3 rounded-lg flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4" />
+                  {error}
+                </div>
+              )}
+
+              {/* Type Switcher */}
+              <div className="grid grid-cols-2 bg-slate-900 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setType('income')}
+                  className={`py-2 text-sm font-medium rounded-lg transition-all ${
+                    type === 'income' 
+                      ? 'bg-emerald-600 text-white shadow-lg' 
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Revenu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setType('expense')}
+                  className={`py-2 text-sm font-medium rounded-lg transition-all ${
+                    type === 'expense' 
+                      ? 'bg-rose-600 text-white shadow-lg' 
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Dépense
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Description</label>
+                <input
+                  type="text"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Ex: Loyer, Freelance..."
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all placeholder:text-slate-600 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Montant (€)</label>
+                  <input
+                    type="number"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all placeholder:text-slate-600 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Catégorie</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-300 appearance-none"
+                  >
+                    {categories[type].map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-indigo-600/20 active:scale-95 active:shadow-none mt-2"
+              >
+                Ajouter
+              </button>
+            </form>
+          </div>
+
+          {/* Analyse rapide (Top Dépenses) */}
+          <div className="bg-slate-800 rounded-2xl p-6 border border-slate-700 shadow-sm">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <PieChart className="w-5 h-5 text-purple-400" />
+              Répartition Dépenses
+            </h3>
+            {totalExpenses > 0 ? (
+              <div className="space-y-4">
+                {sortedCategories.map(([cat, amt]) => {
+                  const percentage = Math.round((amt / totalExpenses) * 100);
+                  return (
+                    <div key={cat}>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-slate-300">{cat}</span>
+                        <span className="text-slate-400">{percentage}% ({formatCurrency(amt)})</span>
+                      </div>
+                      <div className="w-full bg-slate-700 rounded-full h-2">
+                        <div
+                          className="bg-purple-500 h-2 rounded-full transition-all duration-500"
+                          style={{ width: `${percentage}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-center py-4 text-slate-500 text-sm">
+                Pas encore de dépenses.
+              </div>
+            )}
+          </div>
+
+        </div>
+
+        {/* Colonne Droite : Historique des transactions */}
+        <div className="lg:col-span-2">
+          <div className="bg-slate-800 rounded-2xl border border-slate-700 shadow-sm overflow-hidden min-h-[600px]">
+            <div className="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+              <h3 className="text-lg font-semibold">Historique</h3>
+              <span className="text-xs font-medium bg-slate-700 text-slate-300 px-3 py-1 rounded-full">
+                {transactions.length} transactions
+              </span>
+            </div>
+            
+            <div className="p-4 max-h-[800px] overflow-y-auto custom-scrollbar">
+              {transactions.length > 0 ? (
+                <ul className="space-y-3">
+                  {sortedTransactions.map((transaction) => (
+                    <li key={transaction.id} className="group bg-slate-900/50 hover:bg-slate-700/50 border border-slate-700/50 hover:border-slate-600 rounded-xl p-4 transition-all flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-lg ${
+                          transaction.type === 'income' 
+                            ? 'bg-emerald-500/10 text-emerald-400 shadow-emerald-900/20' 
+                            : 'bg-rose-500/10 text-rose-400 shadow-rose-900/20'
+                        }`}>
+                          {transaction.type === 'income' ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+                        </div>
+                        <div>
+                          <p className="font-medium text-slate-200">{transaction.text}</p>
+                          <div className="flex items-center gap-2 text-xs text-slate-400">
+                            <span className="bg-slate-800 px-2 py-0.5 rounded text-slate-300 border border-slate-700">
+                              {transaction.category}
+                            </span>
+                            <span>•</span>
+                            <span>{new Date(transaction.date).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-4">
+                        <span className={`font-bold whitespace-nowrap ${
+                          transaction.type === 'income' ? 'text-emerald-400' : 'text-rose-400'
+                        }`}>
+                          {transaction.type === 'income' ? '+' : '-'}{formatCurrency(Math.abs(transaction.amount))}
+                        </span>
+                        <button
+                          onClick={() => deleteTransaction(transaction.id)}
+                          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-slate-500 hover:text-rose-500 transition-all p-2 hover:bg-rose-500/10 rounded-lg"
+                          title="Supprimer"
+                        >
+                          <Trash2 size={18} />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-64 text-slate-500">
+                  <div className="bg-slate-700/30 p-4 rounded-full mb-4">
+                    <Wallet size={48} className="text-slate-600" />
+                  </div>
+                  <p>Aucune transaction pour le moment.</p>
+                  <p className="text-sm">Ajoutez votre première dépense ou revenu !</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+};
+
+export default BudgetApp;
